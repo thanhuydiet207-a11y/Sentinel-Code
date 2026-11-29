@@ -25,8 +25,13 @@ def run_remediation_sandbox(root, candidate_path, candidate_content, commands, t
     for command in commands:
         if not isinstance(command, list) or not command or any(not isinstance(x, str) or not x for x in command):
             raise SandboxValidationError("commands must be non-empty argv arrays")
-        if Path(command[0]).name not in ALLOWED:
-            raise SandboxValidationError("command executable is not allowlisted")
+        executable = command[0]
+        if executable != Path(executable).name or executable not in ALLOWED:
+            raise SandboxValidationError("command executable must be an allowlisted name without a path")
+        resolved_executable = shutil.which(executable)
+        if not resolved_executable:
+            raise SandboxValidationError("allowlisted command executable is not installed")
+        command = [str(Path(resolved_executable).resolve()), *command[1:]]
         if any(x in command for x in (";", "&&", "||", "|", ">", "<", chr(96))):
             raise SandboxValidationError("shell operators are not accepted")
         validated.append(command)
