@@ -17,6 +17,7 @@ from sentinel_core.remediation_sandbox import (
     _run_one,
     _validate_candidate_path,
     _write_candidate,
+    _validate_commands,
     run_remediation_sandbox,
 )
 
@@ -106,14 +107,16 @@ class RemediationSandboxTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
     def test_rejects_shell_and_disallowed_executable(self):
-        for command in (
-            ["python3", "-c", "x", "&&", "rm"],
-            ["bash", "-c", "echo x"],
-            ["python3", "x|y"],
-        ):
+        for command in (["bash", "-c", "echo x"], ["../python3", "--version"]):
             with self.subTest(command=command):
                 with self.assertRaises(SandboxValidationError):
                     run_remediation_sandbox(self.root, "src/app.py", "candidate", [command])
+
+    def test_shell_metacharacters_are_plain_argv_data(self):
+        with patch("sentinel_core.remediation_sandbox._resolve_binary", side_effect=self._runtime):
+            validated = _validate_commands([["python3", "-c", "print('x; y && z | q')"]])
+        self.assertEqual(validated[0][0], "/usr/bin/python3")
+        self.assertIn("x; y && z | q", validated[0])
 
     def test_rejects_allowlisted_executable_name_with_absolute_or_relative_path(self):
         for executable in ("/tmp/evil/python", "./python", "bin/python3"):

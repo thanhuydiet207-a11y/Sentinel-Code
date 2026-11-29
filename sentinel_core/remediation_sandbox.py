@@ -134,8 +134,7 @@ def _validate_commands(commands: list[list[str]]) -> list[list[str]]:
             raise SandboxValidationError(
                 "command executable must be an allowlisted name without a path"
             )
-        if any(token in arg for arg in command for token in (";", "&&", "||", "|", ">", "<", chr(96))):
-            raise SandboxValidationError("shell operators are not accepted")
+        # Arguments are passed with shell=False; shell metacharacters are plain data.
         validated.append([_resolve_binary(executable), *command[1:]])
     return validated
 
@@ -412,6 +411,9 @@ def _run_one(workspace: Path, command: list[str], index: int, timeout_seconds: i
     finally:
         stdout_thread.join(timeout=5)
         stderr_thread.join(timeout=5)
+        for pipe in (process.stdout, process.stderr):
+            if pipe is not None:
+                pipe.close()
 
     status = "timeout" if timed_out else ("pass" if returncode == 0 else "fail")
     return {
