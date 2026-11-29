@@ -28,9 +28,12 @@ class RemediationSandboxTests(unittest.TestCase):
     def test_stops_on_failed_command(self):
         def fake_run(command, **kwargs):
             return type("Completed", (), {"returncode": 1, "stdout": "", "stderr": "failed"})()
-        with patch("sentinel_core.remediation_sandbox.subprocess.run", side_effect=fake_run):
-            result = run_remediation_sandbox(self.root, "src/app.py", "candidate\n",
-                [["python3", "-m", "unittest"], ["semgrep", "--version"]])
+        with patch("sentinel_core.remediation_sandbox.shutil.which", side_effect={
+            "python3": "/usr/bin/python3", "semgrep": "/usr/bin/semgrep"
+        }):
+            with patch("sentinel_core.remediation_sandbox.subprocess.run", side_effect=fake_run):
+                result = run_remediation_sandbox(self.root, "src/app.py", "candidate\n",
+                    [["python3", "-m", "unittest"], ["semgrep", "--version"]])
         self.assertEqual(result["status"], "fail")
         self.assertEqual(len(result["commands"]), 1)
     def test_rejects_shell_and_disallowed_executable(self):
@@ -48,7 +51,7 @@ class RemediationSandboxTests(unittest.TestCase):
 
     def test_executes_resolved_allowlisted_binary_not_path_lookup_again(self):
         def fake_run(command, **kwargs):
-            self.assertEqual(command[0], "/usr/bin/python3")
+            self.assertEqual(command[0], str(Path("/usr/bin/python3").resolve()))
             return type("Completed", (), {"returncode": 0, "stdout": "ok", "stderr": ""})()
         with patch("sentinel_core.remediation_sandbox.shutil.which", return_value="/usr/bin/python3"):
             with patch("sentinel_core.remediation_sandbox.subprocess.run", side_effect=fake_run):
