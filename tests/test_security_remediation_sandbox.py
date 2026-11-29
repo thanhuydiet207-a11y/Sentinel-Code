@@ -116,7 +116,7 @@ class RemediationSandboxTests(unittest.TestCase):
         with patch("sentinel_core.remediation_sandbox._resolve_binary", side_effect=self._runtime):
             validated = _validate_commands([["python3", "-c", "print('x; y && z | q')"]])
         self.assertEqual(validated[0][0], "/usr/bin/python3")
-        self.assertIn("x; y && z | q", validated[0])
+        self.assertEqual(validated[0][2], "print('x; y && z | q')")
 
     def test_rejects_allowlisted_executable_name_with_absolute_or_relative_path(self):
         for executable in ("/tmp/evil/python", "./python", "bin/python3"):
