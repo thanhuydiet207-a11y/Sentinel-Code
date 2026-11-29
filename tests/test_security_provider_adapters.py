@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from sentinel_core.provider_adapters import _parse_review_response, _review_prompt, run_provider_reviews
+from sentinel_core.provider_adapters import _parse_review_response, _review_prompt, _transport, run_provider_reviews
 
 FINDINGS = {"findings": [{"id": "F-1", "title": "Potential injection", "severity": "high", "location": {"path": "app.py", "start_line": 7}, "evidence": {"snippet": "query = input()"}, "description": "User input reaches query"}]}
 VOTE = {"reviews": [{"finding_id": "F-1", "verdict": "likely", "confidence": 0.72, "rationale": "Evidence suggests user input reaches query construction.", "evidence_refs": ["app.py:7"]}]}
@@ -19,6 +19,45 @@ class ProviderAdapterTests(unittest.TestCase):
         if "generativelanguage.googleapis.com" in url:
             return json.dumps({"candidates": [{"content": {"parts": [{"text": json.dumps(VOTE)}]}}]}).encode()
         return json.dumps({"choices": [{"message": {"content": json.dumps(VOTE)}}]}).encode()
+
+
+    def test_transport_rejects_non_https_and_credential_urls(self):
+        for url in (
+            "file:///etc/passwd",
+            "http://api.example.test/v1/chat",
+            "https://user:password@api.example.test/v1/chat",
+            "https://api.example.test/v1/chat#fragment",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    _transport("POST", url, {}, b"{}")
+
+    def test_transport_uses_https_without_following_redirects(self):
+        with patch("sentinel_core.provider_adapters.http.client.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"ok":true}'
+            result = _transport(
+                "POST", "https://api.example.test:8443/v1/messages?mode=safe",
+                {"Content-Type": "application/json"}, b"{}",
+            )
+            self.assertEqual(result, b'{"ok":true}')
+            connection.assert_called_once()
+            instance = connection.return_value
+            instance.request.assert_called_once_with(
+                "POST", "/v1/messages?mode=safe",
+                body=b"{}", headers={"Content-Type": "application/json"},
+            )
+            instance.close.assert_called_once()
+
+    def test_transport_does_not_follow_redirects(self):
+        with patch("sentinel_core.provider_adapters.http.client.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 302
+            with self.assertRaisesRegex(RuntimeError, "HTTP 302"):
+                _transport("POST", "https://api.example.test/v1/chat", {}, b"{}")
+            connection.return_value.request.assert_called_once()
+            connection.return_value.close.assert_called_once()
 
     def test_prompt_treats_findings_as_untrusted(self):
         prompt = _review_prompt(FINDINGS)
