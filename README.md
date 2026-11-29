@@ -226,7 +226,7 @@ Run explicit test/scanner commands against a candidate in a temporary workspace 
 
     python3 -m sentinel_core test-candidate proposal.json --root . --timeout 120 --output artifacts/candidate-tests.json
 
-Proposal JSON contains \`candidate_path\`, \`candidate_content\`, and \`commands\` (argv arrays). Commands are allowlisted, shell execution is disabled, and the runner stops on the first failure or timeout. This temporary workspace is **not OS-level isolation**; see [sandbox limitations](docs/REMEDIATION-TEST-SANDBOX.md). Do not run untrusted candidate code without a disposable container or VM.
+Proposal JSON contains \`candidate_path\`, \`candidate_content\`, and \`commands\` (argv arrays). Commands are allowlisted, shell execution is disabled, and execution is isolated with Bubblewrap on Linux (network namespace disabled, restricted filesystem, temporary workspace, bounded process output, and timeout cleanup). The runner fails closed when Bubblewrap or required namespaces are unavailable; it never falls back to host execution. See [sandbox security model and limitations](docs/REMEDIATION-TEST-SANDBOX.md).
 
 
 ## Phase 4C: Regression & Security Rescan
