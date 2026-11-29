@@ -37,6 +37,25 @@ class RemediationSandboxTests(unittest.TestCase):
         for command in (["python3", "-c", "x", "&&", "rm"], ["bash", "-c", "echo x"]):
             with self.assertRaises(SandboxValidationError):
                 run_remediation_sandbox(self.root, "src/app.py", "candidate", [command])
+
+    def test_rejects_allowlisted_executable_name_with_absolute_or_relative_path(self):
+        for executable in ("/tmp/evil/python", "./python", "bin/python3"):
+            with self.subTest(executable=executable):
+                with self.assertRaisesRegex(SandboxValidationError, "without a path"):
+                    run_remediation_sandbox(
+                        self.root, "src/app.py", "candidate", [[executable, "--version"]]
+                    )
+
+    def test_executes_resolved_allowlisted_binary_not_path_lookup_again(self):
+        def fake_run(command, **kwargs):
+            self.assertEqual(command[0], "/usr/bin/python3")
+            return type("Completed", (), {"returncode": 0, "stdout": "ok", "stderr": ""})()
+        with patch("sentinel_core.remediation_sandbox.shutil.which", return_value="/usr/bin/python3"):
+            with patch("sentinel_core.remediation_sandbox.subprocess.run", side_effect=fake_run):
+                result = run_remediation_sandbox(
+                    self.root, "src/app.py", "candidate", [["python3", "--version"]]
+                )
+        self.assertEqual(result["status"], "pass")
     def test_rejects_traversal_and_secret_target(self):
         for path in ("../outside.py", ".env", "secrets.json"):
             with self.assertRaises(SandboxValidationError):
