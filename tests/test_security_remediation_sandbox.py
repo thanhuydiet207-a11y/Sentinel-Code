@@ -134,14 +134,14 @@ class RemediationSandboxTests(unittest.TestCase):
         outside = Path(self.tmp.name) / "outside.txt"
         outside.write_text("outside-secret", encoding="utf-8")
         (self.root / "src" / "escape.py").symlink_to(outside)
-        os.link(outside, self.root / "src" / "linked-secret.txt")
+        os.link(outside, self.root / "src" / "linked-data.txt")
         destination = Path(self.tmp.name) / "copy"
         destination.mkdir()
 
         report = _copy_source_tree(self.root.resolve(), destination)
 
         self.assertFalse((destination / "src/escape.py").exists())
-        self.assertFalse((destination / "src/linked-secret.txt").exists())
+        self.assertFalse((destination / "src/linked-data.txt").exists())
         self.assertFalse((destination / ".env").exists())
         self.assertFalse((destination / "secret.json").exists())
         self.assertEqual(report["skipped_symlinks"], 1)
