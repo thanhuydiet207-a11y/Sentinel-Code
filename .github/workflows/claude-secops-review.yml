@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Check Claude API key availability
@@ -43,7 +43,7 @@ jobs:
           echo "Add ANTHROPIC_API_KEY in repository Settings > Secrets and variables > Actions to enable automated Claude reviews."
       - name: Run Claude Code with read-only review tools
         if: ${{ steps.claude-key.outputs.available == 'true' }}
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           plugin_marketplaces: "https://github.com/thanhuydiet207-a11y/Sentinel-Code"

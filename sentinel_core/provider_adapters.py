@@ -5,11 +5,11 @@ No credentials are persisted. Finding content is treated as untrusted data.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
-import urllib.error
+import ssl
 import urllib.parse
-import urllib.request
 from typing import Any, Callable
 
 from .ai_review import aggregate_reviews, ReviewValidationError
@@ -19,15 +19,55 @@ PROVIDERS = ("openai", "anthropic", "gemini")
 
 
 def _transport(method: str, url: str, headers: dict[str, str], body: bytes) -> bytes:
-    request = urllib.request.Request(url, data=body, headers=headers, method=method)
+    """Send one HTTPS request without urllib URL handlers or automatic redirects."""
+    if method != "POST":
+        raise ValueError("provider transport only supports POST")
+    if not isinstance(url, str) or not url or chr(0) in url:
+        raise ValueError("provider URL must be a valid HTTPS URL")
+    parsed = urllib.parse.urlsplit(url)
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.fragment
+    ):
+        raise ValueError("provider URL must use HTTPS and must not contain credentials or fragments")
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return response.read(2_000_000)
-    except urllib.error.HTTPError as exc:
-        # Do not expose request headers, API keys, or full provider response.
-        raise RuntimeError(f"provider request failed with HTTP {exc.code}") from None
-    except (urllib.error.URLError, TimeoutError) as exc:
+        port = parsed.port or 443
+    except ValueError as exc:
+        raise ValueError("provider URL contains an invalid port") from exc
+    if not 1 <= port <= 65535:
+        raise ValueError("provider URL contains an invalid port")
+    path = parsed.path or "/"
+    if parsed.query:
+        path += "?" + parsed.query
+
+    connection = None
+    try:
+        # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected -- explicit default TLS context enforces CA and hostname verification; regression-tested below.
+        connection = http.client.HTTPSConnection(
+            parsed.hostname,
+            port=port,
+            timeout=60,
+            context=ssl.create_default_context(),
+        )
+        connection.request("POST", path, body=body, headers=headers)
+        response = connection.getresponse()
+        if not 200 <= response.status < 300:
+            # Redirects are deliberately not followed to prevent URL-scheme or host pivots.
+            raise RuntimeError(f"provider request failed with HTTP {response.status}")
+        payload = response.read(2_000_001)
+        if len(payload) > 2_000_000:
+            raise RuntimeError("provider response exceeded 2000000 bytes")
+        return payload
+    except RuntimeError:
+        raise
+    except (OSError, http.client.HTTPException, TimeoutError, ssl.SSLError) as exc:
         raise RuntimeError(f"provider request failed: {type(exc).__name__}") from None
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 def _review_prompt(
