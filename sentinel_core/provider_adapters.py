@@ -45,6 +45,7 @@ def _transport(method: str, url: str, headers: dict[str, str], body: bytes) -> b
 
     connection = None
     try:
+        # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected -- explicit default TLS context enforces CA and hostname verification; regression-tested below.
         connection = http.client.HTTPSConnection(
             parsed.hostname,
             port=port,

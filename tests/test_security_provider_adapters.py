@@ -1,5 +1,6 @@
 import json
 import os
+import ssl
 import unittest
 from unittest.mock import patch
 
@@ -43,6 +44,9 @@ class ProviderAdapterTests(unittest.TestCase):
             )
             self.assertEqual(result, b'{"ok":true}')
             connection.assert_called_once()
+            tls_context = connection.call_args.kwargs["context"]
+            self.assertTrue(tls_context.check_hostname)
+            self.assertEqual(tls_context.verify_mode, ssl.CERT_REQUIRED)
             instance = connection.return_value
             instance.request.assert_called_once_with(
                 "POST", "/v1/messages?mode=safe",
